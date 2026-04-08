@@ -2,16 +2,187 @@ import { useState, useEffect, useRef, FormEvent } from "react";
 import { motion } from "motion/react";
 import { MapPin, Search, Tag, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
-import * as d3 from "d3";
 import { Bill } from "../types";
 import { cn } from "../lib/utils";
+
+declare global {
+  interface Window {
+    google?: any;
+  }
+}
+
+type LatLng = {
+  lat: number;
+  lng: number;
+};
+
+type BoroughMapConfig = {
+  center: LatLng;
+  zoom: number;
+  polygon: LatLng[];
+  label: string;
+};
+
+const GOOGLE_MAPS_API_KEY = process.env.GOOGLE_MAPS_API_KEY;
+
+const BOROUGH_MAP_CONFIG: Record<string, BoroughMapConfig> = {
+  Manhattan: {
+    label: "Manhattan",
+    center: { lat: 40.7831, lng: -73.9712 },
+    zoom: 11,
+    polygon: [
+      { lat: 40.7015, lng: -74.0186 },
+      { lat: 40.7205, lng: -74.0150 },
+      { lat: 40.7428, lng: -74.0100 },
+      { lat: 40.7645, lng: -74.0020 },
+      { lat: 40.7890, lng: -73.9725 },
+      { lat: 40.8150, lng: -73.9495 },
+      { lat: 40.8505, lng: -73.9315 },
+      { lat: 40.8788, lng: -73.9260 },
+      { lat: 40.8725, lng: -73.9395 },
+      { lat: 40.8460, lng: -73.9425 },
+      { lat: 40.8115, lng: -73.9525 },
+      { lat: 40.7775, lng: -73.9758 },
+      { lat: 40.7450, lng: -73.9955 },
+      { lat: 40.7150, lng: -74.0118 },
+    ],
+  },
+  Bronx: {
+    label: "Bronx",
+    center: { lat: 40.8448, lng: -73.8648 },
+    zoom: 11,
+    polygon: [
+      { lat: 40.7855, lng: -73.9330 },
+      { lat: 40.8040, lng: -73.9075 },
+      { lat: 40.8200, lng: -73.8820 },
+      { lat: 40.8355, lng: -73.8400 },
+      { lat: 40.8485, lng: -73.7880 },
+      { lat: 40.8805, lng: -73.7800 },
+      { lat: 40.9080, lng: -73.8075 },
+      { lat: 40.9140, lng: -73.8650 },
+      { lat: 40.9005, lng: -73.9155 },
+      { lat: 40.8710, lng: -73.9300 },
+      { lat: 40.8380, lng: -73.9330 },
+      { lat: 40.8085, lng: -73.9330 },
+    ],
+  },
+  Brooklyn: {
+    label: "Brooklyn",
+    center: { lat: 40.6782, lng: -73.9442 },
+    zoom: 11,
+    polygon: [
+      { lat: 40.7395, lng: -74.0415 },
+      { lat: 40.7115, lng: -74.0230 },
+      { lat: 40.7005, lng: -74.0135 },
+      { lat: 40.6905, lng: -73.9950 },
+      { lat: 40.6950, lng: -73.9550 },
+      { lat: 40.7075, lng: -73.9300 },
+      { lat: 40.7290, lng: -73.9040 },
+      { lat: 40.7295, lng: -73.8600 },
+      { lat: 40.7085, lng: -73.8420 },
+      { lat: 40.6800, lng: -73.8500 },
+      { lat: 40.6460, lng: -73.8605 },
+      { lat: 40.5995, lng: -73.9120 },
+      { lat: 40.5750, lng: -73.9500 },
+      { lat: 40.5665, lng: -74.0410 },
+      { lat: 40.6030, lng: -74.0425 },
+      { lat: 40.6505, lng: -74.0315 },
+      { lat: 40.6860, lng: -74.0190 },
+    ],
+  },
+  Queens: {
+    label: "Queens",
+    center: { lat: 40.7282, lng: -73.7949 },
+    zoom: 10,
+    polygon: [
+      { lat: 40.8005, lng: -73.9620 },
+      { lat: 40.7910, lng: -73.9090 },
+      { lat: 40.7860, lng: -73.8670 },
+      { lat: 40.7685, lng: -73.8300 },
+      { lat: 40.7680, lng: -73.7810 },
+      { lat: 40.7870, lng: -73.7440 },
+      { lat: 40.8000, lng: -73.7005 },
+      { lat: 40.7845, lng: -73.7000 },
+      { lat: 40.7405, lng: -73.7080 },
+      { lat: 40.7040, lng: -73.7095 },
+      { lat: 40.6660, lng: -73.7290 },
+      { lat: 40.6145, lng: -73.7640 },
+      { lat: 40.5900, lng: -73.8190 },
+      { lat: 40.5985, lng: -73.8580 },
+      { lat: 40.6255, lng: -73.8620 },
+      { lat: 40.6620, lng: -73.8450 },
+      { lat: 40.7045, lng: -73.8375 },
+      { lat: 40.7350, lng: -73.8750 },
+      { lat: 40.7610, lng: -73.8990 },
+      { lat: 40.7795, lng: -73.9385 },
+    ],
+  },
+  "Staten Island": {
+    label: "Staten Island",
+    center: { lat: 40.5795, lng: -74.1502 },
+    zoom: 11,
+    polygon: [
+      { lat: 40.6465, lng: -74.2555 },
+      { lat: 40.6350, lng: -74.2165 },
+      { lat: 40.6210, lng: -74.1800 },
+      { lat: 40.6075, lng: -74.1500 },
+      { lat: 40.5950, lng: -74.1100 },
+      { lat: 40.5710, lng: -74.0750 },
+      { lat: 40.5375, lng: -74.0550 },
+      { lat: 40.5125, lng: -74.0950 },
+      { lat: 40.5030, lng: -74.1370 },
+      { lat: 40.5130, lng: -74.1885 },
+      { lat: 40.5340, lng: -74.2265 },
+      { lat: 40.5675, lng: -74.2530 },
+      { lat: 40.6070, lng: -74.2525 },
+    ],
+  },
+};
+
+const DEFAULT_MAP_CENTER = { lat: 40.7128, lng: -73.9352 };
+
+function getGoogleMapsEmbedUrl(selectedBorough: string | null) {
+  const query = selectedBorough ? `${selectedBorough}, New York City` : "New York City boroughs";
+  return `https://www.google.com/maps?q=${encodeURIComponent(query)}&z=10&output=embed`;
+}
+
+function loadGoogleMaps(apiKey: string) {
+  if (typeof window === "undefined") {
+    return Promise.reject(new Error("Window unavailable"));
+  }
+
+  if (window.google?.maps) {
+    return Promise.resolve(window.google.maps);
+  }
+
+  return new Promise<any>((resolve, reject) => {
+    const existingScript = document.querySelector<HTMLScriptElement>('script[data-google-maps-loader="true"]');
+    if (existingScript) {
+      existingScript.addEventListener("load", () => resolve(window.google?.maps));
+      existingScript.addEventListener("error", reject);
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}`;
+    script.async = true;
+    script.defer = true;
+    script.dataset.googleMapsLoader = "true";
+    script.onload = () => resolve(window.google?.maps);
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
 
 export function MyDistrict() {
   const [selectedBorough, setSelectedBorough] = useState<string | null>(null);
   const [zipCode, setZipCode] = useState("");
   const [bills, setBills] = useState<Bill[]>([]);
   const [loading, setLoading] = useState(true);
-  const svgRef = useRef<SVGSVGElement>(null);
+  const [mapReady, setMapReady] = useState(false);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const googleMapRef = useRef<any>(null);
+  const boroughOverlaysRef = useRef<Record<string, any>>({});
 
   // Simple ZIP to Borough mapping for demo
   const zipToBorough: Record<string, string> = {
@@ -43,90 +214,93 @@ export function MyDistrict() {
   };
 
   useEffect(() => {
-    if (!svgRef.current) return;
+    if (!GOOGLE_MAPS_API_KEY || !mapRef.current) return;
 
-    const svg = d3.select(svgRef.current);
-    svg.selectAll("*").remove();
+    let isMounted = true;
 
-    const width = 400;
-    const height = 400;
+    loadGoogleMaps(GOOGLE_MAPS_API_KEY)
+      .then((maps) => {
+        if (!isMounted || !mapRef.current) return;
 
-    // More detailed representation of NYC Boroughs
-    const boroughs = [
-      { id: "Manhattan", path: "M 155 110 L 165 95 L 185 85 L 195 100 L 205 140 L 195 180 L 185 240 L 170 260 L 155 240 L 165 180 Z", color: "#003559" },
-      { id: "Bronx", path: "M 185 85 L 210 70 L 240 60 L 270 75 L 260 110 L 230 130 L 205 140 L 195 100 Z", color: "#003559" },
-      { id: "Queens", path: "M 205 140 L 230 130 L 260 110 L 300 120 L 340 160 L 360 220 L 340 280 L 300 310 L 260 290 L 220 260 L 205 240 L 195 180 Z", color: "#003559" },
-      { id: "Brooklyn", path: "M 170 260 L 205 240 L 220 260 L 260 290 L 300 310 L 280 350 L 240 380 L 190 370 L 160 340 L 150 300 Z", color: "#003559" },
-      { id: "Staten Island", path: "M 60 290 L 100 280 L 140 300 L 150 330 L 130 370 L 90 385 L 50 360 L 45 320 Z", color: "#003559" }
-    ];
+        if (!googleMapRef.current) {
+          const map = new maps.Map(mapRef.current, {
+            center: DEFAULT_MAP_CENTER,
+            zoom: 10,
+            mapTypeControl: false,
+            streetViewControl: false,
+            fullscreenControl: false,
+            gestureHandling: "cooperative",
+            styles: [
+              { featureType: "administrative", elementType: "labels.text.fill", stylers: [{ color: "#334155" }] },
+              { featureType: "poi", stylers: [{ visibility: "off" }] },
+              { featureType: "transit", stylers: [{ visibility: "off" }] },
+              { featureType: "water", stylers: [{ color: "#dbeafe" }] },
+            ],
+          });
 
-    const tooltip = d3.select("body").append("div")
-      .attr("class", "absolute hidden bg-slate-900 text-white px-3 py-1.5 rounded-lg text-xs font-bold pointer-events-none z-50 shadow-xl")
-      .style("opacity", 0);
+          googleMapRef.current = map;
 
-    svg.selectAll("path")
-      .data(boroughs)
-      .enter()
-      .append("path")
-      .attr("d", d => d.path)
-      .attr("fill", d => selectedBorough === d.id ? "#FFB800" : d.color)
-      .attr("stroke", "#fff")
-      .attr("stroke-width", 1.5)
-      .attr("class", "cursor-pointer transition-all duration-300")
-      .on("mouseover", function(event, d) {
-        d3.select(this)
-          .attr("fill", selectedBorough === d.id ? "#FFB800" : "#00A8E8")
-          .attr("transform", "scale(1.02)")
-          .attr("style", "filter: drop-shadow(0 10px 8px rgb(0 0 0 / 0.1))");
-        
-        tooltip.transition().duration(200).style("opacity", .9).style("display", "block");
-        tooltip.html(d.id)
-          .style("left", (event.pageX + 10) + "px")
-          .style("top", (event.pageY - 28) + "px");
+          Object.entries(BOROUGH_MAP_CONFIG).forEach(([boroughName, config]) => {
+            const polygon = new maps.Polygon({
+              paths: config.polygon,
+              strokeColor: "#003559",
+              strokeOpacity: 0.95,
+              strokeWeight: 2,
+              fillColor: "#003559",
+              fillOpacity: 0.16,
+            });
+
+            polygon.setMap(map);
+            polygon.addListener("click", () => {
+              setSelectedBorough(boroughName);
+              setZipCode("");
+            });
+
+            boroughOverlaysRef.current[boroughName] = polygon;
+          });
+        }
+
+        setMapReady(true);
       })
-      .on("mouseout", function(event, d) {
-        d3.select(this)
-          .attr("fill", selectedBorough === d.id ? "#FFB800" : d.color)
-          .attr("transform", "scale(1)")
-          .attr("style", "filter: none");
-        
-        tooltip.transition().duration(500).style("opacity", 0).style("display", "none");
-      })
-      .on("click", (event, d) => {
-        setSelectedBorough(d.id);
-        setZipCode("");
+      .catch(() => {
+        if (isMounted) {
+          setMapReady(false);
+        }
       });
 
-    svg.selectAll("text")
-      .data(boroughs)
-      .enter()
-      .append("text")
-      .attr("x", d => getCentroid(d.path)[0])
-      .attr("y", d => getCentroid(d.path)[1])
-      .attr("text-anchor", "middle")
-      .attr("fill", "#fff")
-      .attr("font-size", "9px")
-      .attr("font-weight", "600")
-      .attr("pointer-events", "none")
-      .attr("class", "select-none")
-      .text(d => d.id);
-
     return () => {
-      tooltip.remove();
+      isMounted = false;
     };
+  }, []);
 
-  }, [selectedBorough]);
+  useEffect(() => {
+    if (!mapReady || !googleMapRef.current || !window.google?.maps) return;
 
-  // Helper to get a rough center for labels
-  function getCentroid(path: string) {
-    const points = path.replace(/[MLZ]/g, "").trim().split(/\s+/).map(Number);
-    let x = 0, y = 0;
-    for (let i = 0; i < points.length; i += 2) {
-      x += points[i];
-      y += points[i + 1];
+    const map = googleMapRef.current;
+    const maps = window.google.maps;
+
+    Object.entries(boroughOverlaysRef.current).forEach(([boroughName, polygon]) => {
+      const overlay = polygon as any;
+      overlay.setOptions({
+        fillColor: selectedBorough === boroughName ? "#FFB81C" : "#003559",
+        fillOpacity: selectedBorough === boroughName ? 0.34 : 0.16,
+        strokeColor: selectedBorough === boroughName ? "#FFB81C" : "#003559",
+        strokeWeight: selectedBorough === boroughName ? 3 : 2,
+      });
+    });
+
+    if (selectedBorough) {
+      const config = BOROUGH_MAP_CONFIG[selectedBorough];
+      map.panTo(config.center);
+      map.setZoom(config.zoom);
+    } else {
+      const bounds = new maps.LatLngBounds();
+      Object.values(BOROUGH_MAP_CONFIG).forEach((config) => {
+        config.polygon.forEach((point) => bounds.extend(point));
+      });
+      map.fitBounds(bounds, 24);
     }
-    return [x / (points.length / 2), y / (points.length / 2)];
-  }
+  }, [mapReady, selectedBorough]);
 
   const filteredBills = bills.filter(bill => {
     if (!selectedBorough) return true;
@@ -161,15 +335,40 @@ export function MyDistrict() {
           <div className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/50 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-32 h-32 bg-blue-50 rounded-full -mr-16 -mt-16 opacity-50 blur-3xl"></div>
             <h3 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-8">Interactive Borough Map</h3>
-            <div className="flex justify-center bg-slate-50/50 rounded-3xl p-4">
-              <svg 
-                ref={svgRef} 
-                width="400" 
-                height="400" 
-                viewBox="0 0 400 400"
-                className="max-w-full h-auto drop-shadow-2xl"
-              />
+            <div className="bg-slate-50/50 rounded-3xl p-4">
+              {GOOGLE_MAPS_API_KEY ? (
+                <div
+                  ref={mapRef}
+                  className="w-full h-[420px] rounded-[1.75rem] overflow-hidden border border-slate-200"
+                />
+              ) : (
+                <iframe
+                  title="NYC borough map"
+                  src={getGoogleMapsEmbedUrl(selectedBorough)}
+                  className="w-full h-[420px] rounded-[1.75rem] border border-slate-200"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                />
+              )}
             </div>
+            {!GOOGLE_MAPS_API_KEY && (
+              <p className="mt-4 text-xs text-slate-500 leading-relaxed">
+                Add `GOOGLE_MAPS_API_KEY` to your `.env` to enable the fully interactive Google Map with borough overlays.
+              </p>
+            )}
+            {GOOGLE_MAPS_API_KEY && !mapReady && (
+              <p className="mt-4 text-xs text-slate-500 leading-relaxed">
+                Loading Google Maps...
+              </p>
+            )}
+            {selectedBorough && (
+              <div className="mt-5 rounded-2xl bg-blue-50 border border-blue-100 px-4 py-3">
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400 mb-1">Map Focus</p>
+                <p className="text-sm text-civic-blue font-semibold">
+                  Highlighting {selectedBorough} on Google Maps.
+                </p>
+              </div>
+            )}
             <div className="mt-8 flex flex-wrap gap-2">
               {["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"].map(b => (
                 <button
